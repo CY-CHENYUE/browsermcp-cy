@@ -1,0 +1,18 @@
+# Browser MCP llms.txt (抓取日期: 2026-05-29)
+
+# Browser MCP
+
+> Browser MCP is an MCP server to automate your browser.
+
+## Docs
+
+- [Changelog](https://docs.browsermcp.io/changelog.md): Product updates
+- [Welcome](https://docs.browsermcp.io/index.md)
+- [Set up extension](https://docs.browsermcp.io/setup-extension.md)
+- [Set up MCP server](https://docs.browsermcp.io/setup-server.md)
+- [Start automating](https://docs.browsermcp.io/start-automating.md)
+- [Troubleshooting](https://docs.browsermcp.io/troubleshooting.md)
+
+## OpenAPI Specs
+
+- [openapi](https://docs.browsermcp.io/api-reference/openapi.json)

@@ -1,0 +1,3 @@
+[mcp_servers.browsermcp]
+command = "npx"
+args = ["@browsermcp/mcp"]
