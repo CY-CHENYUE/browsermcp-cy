@@ -11,6 +11,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CODEX_BMCP_PREFIX="$HOME/.codex/browsermcp"
+CODEX_BMCP_BIN="$CODEX_BMCP_PREFIX/node_modules/.bin/mcp-server-browsermcp"
 
 if [[ -t 1 ]]; then
   C_GREEN=$'\033[32m'; C_YELLOW=$'\033[33m'; C_RED=$'\033[31m'
@@ -31,9 +33,12 @@ if command -v node >/dev/null 2>&1; then
   # 用 --version 探活；server 入口大概率不支持，所以改用 npm view 检查包存在
   if npm ls -g @browsermcp/mcp --depth=0 >/dev/null 2>&1; then
     ok "@browsermcp/mcp 已全局安装"
+  elif [[ -x "$CODEX_BMCP_BIN" ]]; then
+    ok "Codex 本地 browsermcp 二进制已安装: $CODEX_BMCP_BIN"
   else
-    warn "@browsermcp/mcp 未全局安装（不一定致命，npx 会现拉，但启动会慢）"
+    warn "@browsermcp/mcp 未全局安装，也未发现 Codex 本地二进制（不一定致命，npx 会现拉，但启动会慢）"
     echo "    建议: npm i -g @browsermcp/mcp"
+    echo "    Codex 推荐: ./scripts/install.sh --client codex"
   fi
 else
   err "Node.js 没装"

@@ -14,6 +14,7 @@ browsermcp.io 官方文档对新手不够友好——尤其在 Windows 和国内
 
 - `spawn npx ENOENT`（Windows 上 node 不能直接 spawn `.cmd`）
 - `Client closed`（`@latest` 触发每次启动拉网络，国内常超时）
+- Codex CLI `npx` 冷启动卡在 `Starting MCP servers`（尤其网络不可达时）
 - JSON 配置改了但 Claude 看不到（BOM / 路径 / Roaming 错位）
 - 扩展装了但没点 Connect，工具列表是空的
 
@@ -56,6 +57,7 @@ browsermcp.io 官方文档对新手不够友好——尤其在 Windows 和国内
 | 症状 | 最可能根因 | 一键修法 |
 |---|---|---|
 | `Client closed` / MCP 显示红色 / 工具不出现 | `@latest` + 网络慢导致启动超时 | 配置里删掉 `@latest`，跑 `scripts/doctor.sh --fix-latest` |
+| Codex CLI 卡在 `Starting MCP servers` 的 `browsermcp` | `npx` 冷启动要联网拉包 | 跑 `scripts/install.sh --client codex`，改为 `~/.codex/browsermcp` 本地二进制 |
 | `spawn npx ENOENT`（Windows） | Node 不能直接 spawn `.cmd` | 配置改成 `cmd /c npx ...`，跑 `scripts/doctor.sh --fix-windows-spawn` |
 | 配置改了但 Claude 完全看不到 | JSON 语法 / BOM / 改错文件 | 跑 `scripts/doctor.sh --check-config` |
 | 工具列出来了但调用没反应 | Chrome 扩展没点 Connect | 引导用户去扩展弹窗点 Connect |
@@ -122,11 +124,10 @@ browsermcp.io 官方文档对新手不够友好——尤其在 Windows 和国内
 }
 ```
 
-**Codex CLI - macOS**（TOML）：
+**Codex CLI - macOS**（TOML，推荐由 `scripts/install.sh --client codex` 生成绝对路径）：
 ```toml
 [mcp_servers.browsermcp]
-command = "npx"
-args = ["@browsermcp/mcp"]
+command = "/Users/<you>/.codex/browsermcp/node_modules/.bin/mcp-server-browsermcp"
 ```
 
 **Codex CLI - Windows**（TOML）：
@@ -137,6 +138,8 @@ args = ["/c", "npx", "@browsermcp/mcp"]
 ```
 
 **为什么默认不带 `@latest`**：官方默认配置是 `@browsermcp/mcp@latest`，但 `@latest` 会让 npx 每次启动都查 registry 拿最新版本，国内网络下经常超时导致 `Client closed`。去掉 `@latest` 后用本地缓存，启动是秒开。如果你要升级，手动跑 `npm i -g @browsermcp/mcp` 即可。这是官方 troubleshooting 文档亲自推荐的修法。
+
+**Codex CLI 额外规则**：macOS/Linux 上优先把包安装到 `~/.codex/browsermcp`，再让 `~/.codex/config.toml` 直接指向 `node_modules/.bin/mcp-server-browsermcp`。这比 `npx` 更稳定，不依赖启动时网络，也不会要求写 `/usr/local` 全局 npm 目录。不要手写 `[mcp_servers.codex_apps]`：`codex_apps` 是 Codex 内置 Apps/Connectors 启动项，启动时短暂显示是正常提示；手写到 config 里反而会触发 `invalid transport`。
 
 ### Chrome 扩展是必需的
 
@@ -150,11 +153,14 @@ browsermcp 的架构是**两端**：MCP server（跑在 Claude 进程里）+ Chr
 # 推荐设置
 npm config set registry https://registry.npmmirror.com
 
-# 预热包，避免冷启动等
+# Claude/Claude Code 预热包，避免 npx 冷启动
 npm i -g @browsermcp/mcp
+
+# Codex CLI 推荐专用本地安装
+npm install --prefix ~/.codex/browsermcp @browsermcp/mcp
 ```
 
-预热完之后，配置里就算用 npx 也能秒开（用本地缓存）。
+预热完之后，Claude/Claude Code 配置里就算用 npx 也能秒开（用本地缓存）；Codex CLI 则直接启动本地二进制。
 
 ## 文件清单
 

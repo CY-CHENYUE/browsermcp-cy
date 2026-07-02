@@ -38,6 +38,24 @@
 
 ---
 
+### 分支 1b: Codex CLI 停在 `Starting MCP servers ... browsermcp`
+
+**最高概率根因**：Codex 配置里 `browsermcp` 仍用 `npx @browsermcp/mcp`，启动时需要查 npm registry 或拉包。网络不稳时会卡在 MCP 启动阶段。
+
+**修法**：
+```bash
+./scripts/install.sh --client codex
+```
+
+它会：
+- 安装 `@browsermcp/mcp` 到 `~/.codex/browsermcp`
+- 备份 `~/.codex/config.toml`
+- 把 `[mcp_servers.browsermcp]` 改成直接启动本地 `mcp-server-browsermcp`
+
+**注意**：Codex 启动时短暂显示 `codex_apps` 是正常的内置 Apps/Connectors 启动提示。不要在 `~/.codex/config.toml` 里手写 `[mcp_servers.codex_apps]`，否则可能触发 `invalid transport`。
+
+---
+
 ### 分支 2: 用户说 spawn ENOENT / 错误信息含 "ENOENT"
 
 **几乎只在 Windows 上出现**。
@@ -121,6 +139,9 @@
 ```bash
 npm config set registry https://registry.npmmirror.com
 npm i -g @browsermcp/mcp
+
+# 如果目标是 Codex CLI，优先用本地 prefix
+npm install --prefix ~/.codex/browsermcp @browsermcp/mcp
 ```
 
 ---

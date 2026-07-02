@@ -8,7 +8,7 @@
 
 1. **检测环境** — 确认 Node.js / 平台 / 客户端
 2. **网络优化**（国内用户必看） — 切镜像、预热包
-3. **写配置文件** — merge 到 Claude Desktop / Claude Code / Codex CLI
+3. **写配置文件** — merge 到 Claude Desktop / Claude Code / Codex CLI（Codex 优先写本地二进制路径）
 4. **装 Chrome 扩展** — 这一步用户必须自己操作浏览器
 5. **重启客户端** — MCP 工具才会出现
 
@@ -63,6 +63,23 @@ npm i -g @browsermcp/mcp
 
 `install.sh` 和 `install.ps1` 都会自动做这两步（如果检测到网络环境匹配 + 用户同意）。
 
+### Codex CLI 专用预热
+
+Codex CLI 在 macOS/Linux 上不要优先依赖 `npx`。推荐安装到 Codex 自己的目录：
+
+```bash
+npm install --prefix ~/.codex/browsermcp @browsermcp/mcp
+```
+
+然后 `~/.codex/config.toml` 直接指向：
+
+```toml
+[mcp_servers.browsermcp]
+command = "/Users/<you>/.codex/browsermcp/node_modules/.bin/mcp-server-browsermcp"
+```
+
+`scripts/install.sh --client codex` 会自动完成这两件事，并用 `codex mcp remove/add` 或文件级 fallback 更新配置。这样不会在 Codex 启动时临时联网，也不会要求写 `/usr/local` 全局 npm 目录。
+
 ---
 
 ## 步骤 3: 写配置文件
@@ -91,7 +108,7 @@ Windows：
 1. **备份**现有配置到 `<file>.bak.<时间戳>`
 2. **校验** JSON 语法（挂了就停下不强写）
 3. **merge** browsermcp section 到现有 `mcpServers`（不覆盖其他 MCP）
-4. Codex 用 **append 模式**（如果 section 已存在则不动，避免破坏用户已有 TOML）
+4. Codex 会备份后更新 `[mcp_servers.browsermcp]`，把它指向 `~/.codex/browsermcp` 下的本地二进制；不要手写 `[mcp_servers.codex_apps]`
 
 ### 关键安全保障
 
@@ -173,6 +190,7 @@ Windows：
 2. **没装 Chrome 扩展** → 装一下
 3. **装了扩展但没点 Connect** → 点
 4. **Client closed**（@latest 引起） → `./scripts/doctor.sh --fix-latest`
-5. **spawn ENOENT**（Windows） → 配置改成 `cmd /c npx ...`
+5. **Codex 卡在 Starting MCP servers / browsermcp** → `./scripts/install.sh --client codex`
+6. **spawn ENOENT**（Windows） → 配置改成 `cmd /c npx ...`
 
 详细见 `references/troubleshooting.md` 和 `references/known-issues.md`。

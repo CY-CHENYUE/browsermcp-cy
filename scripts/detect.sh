@@ -34,6 +34,17 @@ config_has_browsermcp() {
   return 1
 }
 
+toml_section() {
+  local file="$1"
+  local section="$2"
+  [[ -f "$file" ]] || return 0
+  awk -v section="$section" '
+    $0 == section { in_section=1; print; next }
+    in_section && /^\[/ { exit }
+    in_section { print }
+  ' "$file"
+}
+
 json_syntax_ok() {
   local file="$1"
   [[ -f "$file" ]] || return 0
@@ -84,6 +95,9 @@ else
 fi
 
 section "@browsermcp/mcp 包"
+CODEX_BMCP_PREFIX="$HOME/.codex/browsermcp"
+CODEX_BMCP_PACKAGE="$CODEX_BMCP_PREFIX/node_modules/@browsermcp/mcp/package.json"
+CODEX_BMCP_BIN="$CODEX_BMCP_PREFIX/node_modules/.bin/mcp-server-browsermcp"
 if command -v npm >/dev/null 2>&1; then
   if npm ls -g @browsermcp/mcp --depth=0 >/dev/null 2>&1; then
     emit "browsermcp.global_installed" "true"
@@ -93,6 +107,23 @@ if command -v npm >/dev/null 2>&1; then
     emit "browsermcp.global_installed" "false"
     emit "browsermcp.version" "n/a"
   fi
+fi
+if [[ -f "$CODEX_BMCP_PACKAGE" ]]; then
+  emit "browsermcp.codex_local_installed" "true"
+  if command -v node >/dev/null 2>&1; then
+    CODEX_BMCP_VER="$(node -p "require('$CODEX_BMCP_PACKAGE').version" 2>/dev/null || echo unknown)"
+  else
+    CODEX_BMCP_VER="unknown"
+  fi
+  emit "browsermcp.codex_local_version" "$CODEX_BMCP_VER"
+else
+  emit "browsermcp.codex_local_installed" "false"
+  emit "browsermcp.codex_local_version" "n/a"
+fi
+if [[ -x "$CODEX_BMCP_BIN" ]]; then
+  emit "browsermcp.codex_local_bin" "$CODEX_BMCP_BIN"
+else
+  emit "browsermcp.codex_local_bin" "missing"
 fi
 
 section "客户端配置文件"
@@ -152,12 +183,27 @@ if [[ -f "$CX_PATH" ]]; then
   emit "codex.config_exists" "true"
   if config_has_browsermcp "$CX_PATH"; then
     emit "codex.browsermcp_configured" "true"
+    CX_SECTION="$(toml_section "$CX_PATH" "[mcp_servers.browsermcp]")"
+    if echo "$CX_SECTION" | grep -q 'mcp-server-browsermcp'; then
+      emit "codex.browsermcp_uses_local_bin" "true"
+    else
+      emit "codex.browsermcp_uses_local_bin" "false"
+    fi
+    if echo "$CX_SECTION" | grep -q 'command = "npx"'; then
+      emit "codex.browsermcp_uses_npx" "true"
+    else
+      emit "codex.browsermcp_uses_npx" "false"
+    fi
   else
     emit "codex.browsermcp_configured" "false"
+    emit "codex.browsermcp_uses_local_bin" "false"
+    emit "codex.browsermcp_uses_npx" "false"
   fi
 else
   emit "codex.config_exists" "false"
   emit "codex.browsermcp_configured" "false"
+  emit "codex.browsermcp_uses_local_bin" "false"
+  emit "codex.browsermcp_uses_npx" "false"
 fi
 
 section "网络"

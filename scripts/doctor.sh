@@ -46,6 +46,21 @@ CONFIG_FILES=()
 [[ -n "$CD_PATH" ]] && CONFIG_FILES+=("$CD_PATH")
 CONFIG_FILES+=("$CC_PATH" "$CX_PATH")
 
+CODEX_BMCP_PREFIX="$HOME/.codex/browsermcp"
+CODEX_BMCP_PACKAGE="$CODEX_BMCP_PREFIX/node_modules/@browsermcp/mcp/package.json"
+CODEX_BMCP_BIN="$CODEX_BMCP_PREFIX/node_modules/.bin/mcp-server-browsermcp"
+
+toml_section() {
+  local file="$1"
+  local section="$2"
+  [[ -f "$file" ]] || return 0
+  awk -v section="$section" '
+    $0 == section { in_section=1; print; next }
+    in_section && /^\[/ { exit }
+    in_section { print }
+  ' "$file"
+}
+
 # ============================================================
 # 子命令: --fix-latest
 # 把所有客户端配置里 @browsermcp/mcp@latest 改成 @browsermcp/mcp
@@ -93,7 +108,7 @@ cmd_check_config() {
     local first3
     first3="$(head -c 3 "$f" | od -An -tx1 | tr -d ' \n')"
     if [[ "$first3" == "efbbbf" ]]; then
-      err "$f 带 BOM（前 3 字节是 EF BB BF）"
+      err "${f} 带 BOM（前 3 字节是 EF BB BF）"
       echo "    Windows 记事本会默认保存 BOM，Claude 解析会失败"
       echo "    修法: 用 VS Code 打开，右下角选 'UTF-8'（不带 BOM）重新保存"
     fi
@@ -102,14 +117,14 @@ cmd_check_config() {
     case "$f" in
       *.json)
         if python3 -c "import json; json.load(open('$f'))" 2>/dev/null; then
-          ok "JSON 合法: $f"
+          ok "JSON 合法: ${f}"
         else
-          err "JSON 语法错误: $f"
+          err "JSON 语法错误: ${f}"
           python3 -c "import json; json.load(open('$f'))" 2>&1 | head -3 | sed 's/^/    /'
         fi
         ;;
       *.toml)
-        ok "存在: $f（TOML 语法不深查）"
+        ok "存在: ${f}（TOML 语法不深查）"
         ;;
     esac
   done
@@ -184,6 +199,29 @@ cmd_diagnose() {
     echo "    一键修复: ./doctor.sh --fix-latest"
   else
     ok "没有 @latest"
+  fi
+
+  # 检查 2b: Codex CLI 是否还走 npx 冷启动
+  step "症状: Codex CLI browsermcp 启动方式"
+  if [[ -f "$CX_PATH" ]] && grep -q '^\[mcp_servers\.browsermcp\]' "$CX_PATH" 2>/dev/null; then
+    local cx_section
+    cx_section="$(toml_section "$CX_PATH" "[mcp_servers.browsermcp]")"
+    if echo "$cx_section" | grep -q 'mcp-server-browsermcp'; then
+      if [[ -x "$CODEX_BMCP_BIN" ]]; then
+        ok "Codex CLI 使用本地 browsermcp 二进制: $CODEX_BMCP_BIN"
+      else
+        err "Codex CLI 配置指向本地二进制，但文件不存在或不可执行"
+        echo "    修复: ./install.sh --client codex"
+      fi
+    elif echo "$cx_section" | grep -q 'command = "npx"'; then
+      warn "Codex CLI 仍使用 npx 启动 browsermcp，网络差时会在 Starting MCP servers 阶段卡住"
+      echo "    推荐修复: ./install.sh --client codex"
+      echo "    这会安装到 $CODEX_BMCP_PREFIX，并把 Codex 配置改为直接启动本地二进制"
+    else
+      warn "Codex CLI 的 browsermcp 配置不是标准 npx，也不是本地二进制；请人工确认"
+    fi
+  else
+    echo "  [跳过] Codex CLI 未配置 browsermcp"
   fi
 
   # 检查 3: BOM

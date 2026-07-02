@@ -8,6 +8,8 @@
 
 **特别针对国内网络环境做了优化**——默认配置去掉 `@latest`、自动检测并切换到 npmmirror 镜像、预热包到本地缓存——直接干掉了 `Client closed` 这个新手最高频的坑。
 
+对 Codex CLI，skill 会优先把 server 安装到 `~/.codex/browsermcp` 并让 `~/.codex/config.toml` 直接指向本地二进制，避免启动时通过 `npx` 联网冷拉包。
+
 ## 解决什么问题
 
 跟着 [browsermcp.io 官方文档](https://docs.browsermcp.io/) 装的话，新手（尤其是 Windows + 国内）大概率会踩这些坑：
@@ -15,6 +17,7 @@
 | 症状 | 真因 | 本 skill 的处理 |
 |---|---|---|
 | `Client closed` | `@latest` + 网络慢导致启动超时 | 默认配置不带 `@latest`，自动预热包 |
+| Codex 卡在 `Starting MCP servers` | `npx` 冷启动要联网拉包 | Codex 配置指向 `~/.codex/browsermcp` 本地二进制 |
 | `spawn npx ENOENT`（Windows） | Node 不能直接 spawn `.cmd` | Windows 配置自动包 `cmd /c` |
 | 配置改了但 Claude 看不到 | JSON 语法 / BOM / 改错文件 | 自动备份 + 校验 + merge |
 | 工具列出来但调不通 | 扩展没点 Connect | 引导用户去点 |

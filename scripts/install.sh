@@ -16,6 +16,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(dirname "$SCRIPT_DIR")"
 CONFIGS_DIR="$SKILL_DIR/configs"
+CODEX_BMCP_PREFIX="$HOME/.codex/browsermcp"
+CODEX_BMCP_BIN="$CODEX_BMCP_PREFIX/node_modules/.bin/mcp-server-browsermcp"
 
 CLIENT=""
 DRY_RUN=0
@@ -123,22 +125,6 @@ if [[ $USE_CHINA_MIRROR -eq 1 ]] || \
   fi
 fi
 
-# ---------- 预下载 @browsermcp/mcp ----------
-if [[ $NO_PREFETCH -eq 0 ]]; then
-  step "预下载 @browsermcp/mcp 包"
-  if npm ls -g @browsermcp/mcp --depth=0 >/dev/null 2>&1; then
-    ok "@browsermcp/mcp 已全局安装"
-  else
-    info "首次安装，可能需要几秒到几十秒..."
-    if run "npm i -g @browsermcp/mcp"; then
-      ok "@browsermcp/mcp 已下载到本地"
-      info "（这步是为了避免每次启动时 npx 都查 registry，导致 'Client closed' 超时）"
-    else
-      warn "npm install 失败——但不阻塞，npx 第一次启动时还会再拉一次"
-    fi
-  fi
-fi
-
 # ---------- 选择客户端 ----------
 step "选择要配置的客户端"
 
@@ -157,6 +143,30 @@ if [[ -z "$CLIENT" ]]; then
   esac
 fi
 ok "目标客户端: $CLIENT"
+
+# ---------- 预下载 @browsermcp/mcp ----------
+if [[ $NO_PREFETCH -eq 0 ]]; then
+  case "$CLIENT" in
+    codex)
+      step "预下载 @browsermcp/mcp 包"
+      info "Codex CLI 使用 ~/.codex/browsermcp 专用安装，跳过全局 npm 预下载"
+      ;;
+    *)
+      step "预下载 @browsermcp/mcp 包"
+      if npm ls -g @browsermcp/mcp --depth=0 >/dev/null 2>&1; then
+        ok "@browsermcp/mcp 已全局安装"
+      else
+        info "首次安装，可能需要几秒到几十秒..."
+        if run "npm i -g @browsermcp/mcp"; then
+          ok "@browsermcp/mcp 已下载到本地"
+          info "（这步是为了避免每次启动时 npx 都查 registry，导致 'Client closed' 超时）"
+        else
+          warn "npm install 失败——但不阻塞，npx 第一次启动时还会再拉一次"
+        fi
+      fi
+      ;;
+  esac
+fi
 
 # ---------- 配置注入函数 ----------
 
@@ -237,6 +247,84 @@ append_toml_config() {
   ok "已追加到: $config_path"
 }
 
+install_codex_local_package() {
+  step "安装 Codex 专用 browsermcp 包"
+  if [[ -x "$CODEX_BMCP_BIN" ]]; then
+    ok "Codex 本地二进制已存在: $CODEX_BMCP_BIN"
+    return 0
+  fi
+  info "安装位置: $CODEX_BMCP_PREFIX"
+  info "这会避免 Codex 启动时通过 npx 临时联网拉包"
+  if run "npm install --prefix \"$CODEX_BMCP_PREFIX\" @browsermcp/mcp"; then
+    ok "Codex 本地 browsermcp 已安装"
+    return 0
+  fi
+  err "Codex 本地 browsermcp 安装失败"
+  info "可以先修 npm 网络/镜像后重试: ./scripts/install.sh --client codex --use-china-mirror"
+  return 1
+}
+
+write_codex_local_config() {
+  local config_path="$1"
+  local command_path="$2"
+
+  mkdir -p "$(dirname "$config_path")"
+
+  if [[ -f "$config_path" ]]; then
+    local bak="${config_path}.bak.$(date +%Y%m%d-%H%M%S)"
+    run "cp \"$config_path\" \"$bak\""
+    ok "已备份: $bak"
+  fi
+
+  if [[ $DRY_RUN -eq 1 ]]; then
+    echo "  [dry-run] 会把 [mcp_servers.browsermcp] 更新为:"
+    echo "            command = \"$command_path\""
+    return 0
+  fi
+
+  if command -v codex >/dev/null 2>&1; then
+    codex mcp remove browsermcp >/dev/null 2>&1 || true
+    if codex mcp add browsermcp -- "$command_path"; then
+      ok "已通过 codex mcp 写入本地二进制配置"
+      return 0
+    fi
+    warn "codex mcp add 失败，改用文件级 fallback 写入"
+  fi
+
+  python3 - "$config_path" "$command_path" <<'PYEOF'
+import os
+import sys
+
+config_path, command_path = sys.argv[1], sys.argv[2]
+lines = []
+if os.path.exists(config_path):
+    with open(config_path, encoding="utf-8") as f:
+        lines = f.readlines()
+
+out = []
+skip = False
+for line in lines:
+    stripped = line.strip()
+    if stripped == "[mcp_servers.browsermcp]":
+        skip = True
+        continue
+    if skip and stripped.startswith("[") and stripped.endswith("]"):
+        skip = False
+    if not skip:
+        out.append(line)
+
+while out and out[-1].strip() == "":
+    out.pop()
+
+out.append("\n\n[mcp_servers.browsermcp]\n")
+out.append(f'command = "{command_path}"\n')
+
+with open(config_path, "w", encoding="utf-8") as f:
+    f.writelines(out)
+PYEOF
+  ok "已写入 Codex 本地二进制配置: $config_path"
+}
+
 # ---------- 客户端路径解析 ----------
 
 case "$PLATFORM" in
@@ -267,7 +355,13 @@ install_claude_code() {
 install_codex() {
   step "配置 Codex CLI"
   info "配置文件: $CX_PATH"
-  append_toml_config "$CX_PATH" "$CONFIGS_DIR/codex.macos.toml"
+  if [[ $NO_PREFETCH -eq 0 ]]; then
+    install_codex_local_package || return 1
+    write_codex_local_config "$CX_PATH" "$CODEX_BMCP_BIN"
+  else
+    warn "已指定 --no-prefetch，只写入通用本地二进制模板；请确保 ~/.codex/browsermcp 已安装"
+    append_toml_config "$CX_PATH" "$CONFIGS_DIR/codex.macos.toml"
+  fi
 }
 
 case "$CLIENT" in

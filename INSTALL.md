@@ -81,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 5. **备份**现有配置到 `<config>.bak.<时间戳>`
 6. **校验 JSON 语法**，挂了就停下不强写
 7. **merge** browsermcp 配置到现有 `mcpServers`（**不覆盖其他 MCP**）
-8. Codex CLI 的 TOML 配置走 **append** 模式（不破坏已有 section）
+8. Codex CLI 会安装到 `~/.codex/browsermcp`，并把 TOML 配置更新为直接启动本地二进制
 9. 给你清晰的"接下来 X 步"清单
 
 ---
@@ -98,6 +98,9 @@ npm config set registry https://registry.npmmirror.com
 
 # 全局装 browsermcp
 npm i -g @browsermcp/mcp
+
+# 如果目标是 Codex CLI，推荐用 Codex 专用目录
+npm install --prefix ~/.codex/browsermcp @browsermcp/mcp
 ```
 
 ### Step 2: 改对应客户端配置
@@ -115,6 +118,7 @@ npm i -g @browsermcp/mcp
 - **JSON 文件必须 UTF-8 不带 BOM**。Windows 用记事本编辑会引入 BOM，导致 Claude 解析失败。**用 VS Code 编辑**。
 - **merge 不要覆盖**：如果你已经有别的 MCP server，把 browsermcp 加到 `mcpServers` 下面，**保留其他 server**。
 - **Codex CLI 是 TOML，不是 JSON**。
+- **不要手写 `[mcp_servers.codex_apps]`**。`codex_apps` 是 Codex 内置启动项，短暂显示是正常提示；写进 TOML 会导致 `invalid transport`。
 
 ### Step 3: 装 Chrome 扩展
 
@@ -159,6 +163,9 @@ cp <备份文件> <原文件>
 
 # 2. 卸载全局包
 npm uninstall -g @browsermcp/mcp
+
+# 如果装过 Codex 专用本地包，也可以删除
+rm -rf ~/.codex/browsermcp
 
 # 3. 从 Chrome 里删 Browser MCP 扩展
 # chrome://extensions/

@@ -1,3 +1,5 @@
 [mcp_servers.browsermcp]
-command = "npx"
-args = ["@browsermcp/mcp"]
+# Codex CLI 推荐使用 scripts/install.sh --client codex 生成绝对路径配置。
+# 这个通用模板走 ~/.codex/browsermcp 下的本地安装，避免 npx 冷启动联网。
+command = "/bin/sh"
+args = ["-lc", "exec \"$HOME/.codex/browsermcp/node_modules/.bin/mcp-server-browsermcp\""]
